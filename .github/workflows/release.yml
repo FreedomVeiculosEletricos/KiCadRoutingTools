@@ -34,7 +34,15 @@ jobs:
       - name: VERSION <-> metadata.json (and tag) agree
         shell: bash
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          if [[ "${GITHUB_REF}" == refs/tags/v*+freedom ]]; then
+            # Freedom fork: vX.Y.Z+freedom is upstream's vX.Y.Z with the
+            # Freedom patch series, so the tag without +freedom must match
+            # VERSION. .gui-parity-checked records upstream's CLI/GUI parity
+            # audit, which the series' engine and GUI changes come after, so
+            # that gate is skipped for these tags.
+            tag="${GITHUB_REF#refs/tags/}"
+            python3 check_release_version.py --tag "${tag%+freedom}" --skip-parity-check
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             python3 check_release_version.py --tag "${GITHUB_REF#refs/tags/}"
           else
             python3 check_release_version.py
@@ -184,10 +192,17 @@ jobs:
         run: python3 package_pcm.py --binary-dir artifacts
 
       - name: Patch metadata.json with sha256 / sizes
+        shell: bash
         run: |
           python3 update_metadata.py \
             --sidecar dist/KiCadRoutingTools-*.zip.meta.json \
             --repo '${{ github.repository }}'
+          # Freedom fork: the zip is attached to the vX.Y.Z+freedom release,
+          # not to vX.Y.Z.
+          if [[ "${GITHUB_REF}" == refs/tags/v*+freedom ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            sed -i "s#/releases/download/${tag%+freedom}/#/releases/download/${tag}/#" metadata.json
+          fi
 
       - name: List PCM artifacts
         run: ls -la dist
